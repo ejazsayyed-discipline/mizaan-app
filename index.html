@@ -136,7 +136,7 @@
       </div>
       <div>
         <h1 class="text-xs md:text-sm font-black tracking-wider uppercase">MIZAAN ENGLISH SCHOOL, LATUR</h1>
-        <p class="text-[10px] md:text-xs text-blue-200">DAICS - Discipline, Academics, Islamiyat, Communication, Sports - v2.6.34</p>
+        <p class="text-[10px] md:text-xs text-blue-200">DAICS - Discipline, Academics, Islamiyat, Communication, Sports - v2.6.36</p>
       </div>
     </div>
     <div class="flex items-center gap-2">
@@ -1977,6 +1977,27 @@
           const config = JSON.parse(savedConfigStr);
           if (!firebase.apps.length) firebase.initializeApp(config);
           cloudDb = firebase.firestore();
+
+          // v2.6.36: Configure offline persistence BEFORE the first Firestore read/listener.
+          // Persistence is an optional enhancement: if the browser has already started
+          // Firestore, another tab owns the persistence lease, or the browser does not
+          // support it, continue with normal online Firestore synchronisation.
+          if (location.protocol.startsWith('http') && typeof cloudDb.enablePersistence === 'function') {
+            try {
+              const persistenceTask = cloudDb.enablePersistence({ synchronizeTabs: true });
+              if (persistenceTask && typeof persistenceTask.catch === 'function') {
+                persistenceTask.catch(e => console.warn(
+                  'Firestore offline persistence unavailable; continuing cloud sync:', e
+                ));
+              }
+            } catch (persistenceError) {
+              console.warn(
+                'Firestore offline persistence could not be enabled; continuing cloud sync:',
+                persistenceError
+              );
+            }
+          }
+
           // v2.6 Core Setup: isolated academic setup sync; legacy collections remain untouched.
           cloudDb.collection('academic_setup_v26').doc('configuration').onSnapshot(doc => {
             try {
@@ -2022,10 +2043,6 @@
               }
             }catch(e){console.warn('Shared academic years cloud listener:',e);}
           },err=>console.warn('Shared academic years cloud listener:',err));
-
-          if (location.protocol.startsWith('http')) {
-            cloudDb.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn(e));
-          }
 
           isCloudConnected = true;
           document.getElementById('cloudStatusTag').innerText = "LIVE CLOUD SYNCED";
